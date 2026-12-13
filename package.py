@@ -6,9 +6,9 @@ from pathlib import Path
 import tarfile
 
 sources = (
-    "MAIN.C", "ART.C", "ART.H", "GFX.C", "GFX.H", "LICENSE.TXT", "LICENSE",
+    "MAIN.C", "DISPLAY.H", "ART.C", "ART.H", "GFX.C", "GFX.H", "LICENSE.TXT", "LICENSE",
     "BUILD.BAT", "Makefile", "project.ini", "README.md", "module.ini",
-    "package.py", "tests/check.py", "tests/FILES.C",
+    "package.py", "tests/check.py", "tests/FILES.C", "tests/DISPLAY.C",
 )
 
 

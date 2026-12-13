@@ -2,7 +2,12 @@
  * screen pixels except x and y, which address the sixteen by sixteen art. */
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
+#ifndef DP_TEST
 #include <dpmi.h>
+#include <sys/movedata.h>
+#endif
+#include "DISPLAY.H"
 #include "GFX.H"
 #include "ART.H"
 
@@ -18,9 +23,9 @@ static int changed(void)
 {
     return memcmp(&current.sheet,&saved,sizeof saved)!=0;
 }
-static int nu, nr, x, y, ink = 9, grid = 1, cell = 9, pending;
+static int nu, nr, x, y, ink = 9, grid = 1, pending;
 static int mouse, mx, my, buttons, pointer, dragging;
-static const char *status = "Arrows move. Space paints. C colours.";
+static const char *status;
 
 static void push(State *stack, int *n)
 {
@@ -71,105 +76,291 @@ static void change_shape(enum Transform action)
            "Flipped top to bottom. U undoes.";
 }
 
+/* Pixels are palette indices in VGA and RGB in VESA. Text comes from
+ * the machine's own 8x8 or 8x16 font, as it does in the text tools. */
+static Layout ui;
+static unsigned colours[CHECK2+1];
+static unsigned char font[256*16];
+static int big, zoom_out, host, exit_code, help, menu=-1, choice;
+static const char *theme;
+
+static int display(int want)
+{
+    int i, ok=want && gfx_open(640,480,32);
+    __dpmi_regs r={0};
+    if (!ok && !gfx_open(320,200,8)) return 0;
+    big=ok;
+    ui=layout(big,zoom_out);
+    for (i=0;i<16;i++)
+        colours[i]=(rgb[i][0]<<16)|(rgb[i][1]<<8)|rgb[i][2];
+    theme=getenv("DOSDEV_THEME");
+    if (!theme_palette(getenv("DOSDEV_PALETTE"),colours+INK)) theme="borland";
+    if (!theme || !*theme) theme="custom";
+    colours[CHECK1]=blend(colours[DESK],colours[TEXT],1);
+    colours[CHECK2]=blend(colours[DESK],colours[TEXT],2);
+    if (!big) for (i=0;i<=CHECK2;i++)
+        gfx_palette(i,colours[i]>>16,(colours[i]>>8)&255,colours[i]&255);
+    r.x.ax=0x1130;
+    r.h.bh=big ? 6 : 3;
+    __dpmi_int(0x10,&r);
+    dosmemget((unsigned long)r.x.es*16+r.x.bp,128*ui.font,font);
+    memset(&r,0,sizeof r);
+    __dpmi_int(0x33,&r);
+    mouse=r.x.ax==0xffff;
+    if (mouse) {
+        r.x.ax=7; r.x.cx=0; r.x.dx=639;
+        __dpmi_int(0x33,&r);
+        r.x.ax=8; r.x.cx=0; r.x.dx=ui.h-1;
+        __dpmi_int(0x33,&r);
+    }
+    pointer=buttons=dragging=0;
+    mx=ui.w/2; my=ui.h/2;
+    if (want && !big) status="VESA unavailable. Using VGA.";
+    return 1;
+}
+
 static void box(int a,int b,int w,int h,int c)
 {
-    while (h-- > 0) memset(gfx_pixels8 + 320*b++ + a,c,w);
+    int i;
+    if (a<0 || b<0 || a+w>ui.w || b+h>ui.h || w<=0 || h<=0) return;
+    if (!big) {
+        while (h-- > 0) memset(gfx_pixels8 + ui.w*b++ + a,c,w);
+    } else while (h-- > 0) {
+        unsigned *p=gfx_pixels32 + ui.w*b++ + a;
+        for (i=0;i<w;i++) p[i]=colours[c];
+    }
+}
+
+static void outline(int a,int b,int w,int h,int c)
+{
+    box(a,b,w,1,c); box(a,b+h-1,w,1,c);
+    box(a,b,1,h,c); box(a+w-1,b,1,h,c);
+}
+
+static void label(int a,int b,const char *s,int c)
+{
+    int i,j;
+    for (;*s && a+8<=ui.w;s++,a+=8) {
+        int ch=(unsigned char)*s;
+        if (ch<32 || ch>126) ch='?';
+        for (j=0;j<ui.font;j++) {
+            int bits=font[ch*ui.font+j];
+            for (i=0;i<8;i++) if (bits&(128>>i)) box(a+i,b+j,1,1,c);
+        }
+    }
+}
+
+static void centre(int a,int w,int b,const char *s,int c)
+{
+    label(a+(w-8*(int)strlen(s))/2,b,s,c);
+}
+
+typedef struct { const char *name; int key; } Action;
+static const Action tools[]={
+    {"Draw",GFX_SPACE},{"Erase",'X'},{"Fill",'F'},{"Pick",'P'},
+    {"Undo",'U'},{"Redo",'R'},{"Flip X",'H'},{"Flip Y",'V'},
+    {"Turn",'T'},{"Grid",'G'},{"Zoom",'Z'},{"Ink",'C'},
+    {"Save",'S'},{"Export",'E'}
+};
+static const char *menus[]={"File","Edit","View","Frames","Help"};
+static int menu_x(int item)
+{
+    static const int positions[]={4,52,100,148,212};
+    return positions[item==4 && !sheets ? 3 : item];
+}
+enum { TO_DOS=400 };
+static const Action actions[][8]={
+    {{"Save          F2",'S'},{"Save + export  E",'E'},{"Exit       Alt-X",GFX_EXIT},{"Exit to DOS",TO_DOS}},
+    {{"Undo           U",'U'},{"Redo           R",'R'},{"Flip across    H",'H'},{"Flip down      V",'V'},{"Turn right     T",'T'},{"Fill           F",'F'},{"Pick ink       P",'P'}},
+    {{"Grid           G",'G'},{"Zoom           Z",'Z'},{"Screen size    M",'M'}},
+    {{"Previous       B",'B'},{"Next           N",'N'},{"Copy to next   D",'D'},{"Play           A",'A'}},
+    {{"Keys          F1",GFX_F1}}
+};
+
+static int menu_count(void)
+{
+    int n=0;
+    while (actions[menu][n].key && (host || actions[menu][n].key!=TO_DOS)) n++;
+    return n;
+}
+static int menu_left(void)
+{
+    return menu_x(menu)+152>ui.w ? ui.w-152 : menu_x(menu);
+}
+
+static void overlay(void)
+{
+    int i, pad=(ui.bar-ui.font)/2;
+    for (i=0;i<5;i++) {
+        int a=menu_x(i);
+        if (!sheets && i==3) continue;
+        if (i==menu) box(a,0,8*strlen(menus[i])+8,ui.bar,SELECTED);
+        label(a+4,pad,menus[i],INK);
+        box(a+4+(i==3 ? 8 : 0),pad+ui.font,7,1,HOT);
+    }
+    if (menu>=0) {
+        int left=menu_left(), n=menu_count();
+        box(left,ui.bar,152,n*ui.bar+8,BAR);
+        outline(left+1,ui.bar+1,150,n*ui.bar+6,INK);
+        for (i=0;i<n;i++) {
+            int b=ui.bar*(i+1)+4;
+            if (i==choice) box(left+3,b,146,ui.bar,SELECTED);
+            label(left+12,b+pad,host && actions[menu][i].key==GFX_EXIT ?
+                  "DOSDev     Alt-X" : actions[menu][i].name,INK);
+        }
+    } else if (help) {
+        const char *rows[]={
+            "Arrows move    Space draws",
+            "Left draws     Right erases",
+            "0 transparent  C cycles ink",
+            "F2 saves       E also exports",
+            "F10 menus      M screen size",
+            sheets ? "B/N frame  D copy  A play" : "G grid         Z zoom",
+            "Esc closes this window"
+        };
+        char buf[40];
+        int a=(ui.w-264)/2, b=(ui.h-10*ui.bar)/2;
+        box(a,b,264,10*ui.bar,DIALOG);
+        outline(a+3,b+3,258,10*ui.bar-6,INK);
+        snprintf(buf,sizeof buf,"DP  %dx%d  %.12s",ui.w,ui.h,theme);
+        centre(a,264,b+ui.bar,buf,INK);
+        for (i=0;i<7;i++) label(a+16,b+(2+i)*ui.bar,rows[i],INK);
+    }
 }
 
 static void panel(void)
 {
-    int i, j;
-    char info[40];
+    int i,j, pad=(ui.bar-ui.font)/2, a=ui.side, w=ui.w-10-a;
     int shown=playing ? (int)((current.index+(gfx_ms()-started)/150)%FRAMES) : current.index;
     const Sprite *image=&current.sheet.frame[shown];
-    memset(gfx_pixels8,1,64000);
-    box(0,0,320,13,12);
-    if (sheets) {
-        sprintf(info,"DP  %d/4  %s",shown+1,playing ? "A Stop" : "A Play  D Copy");
-        gfx_text(6,2,info,9);
-        gfx_text(232,2,changed() ? "SHEET.ANI*" : "SHEET.ANI",9);
-    } else {
-        gfx_text(6,2,"DP  DOSDev Paint",9);
-        gfx_text(239,2,changed() ? "HERO.SPR*" : "HERO.SPR",9);
-    }
-    box(9,17,146,146,2);
-    if (sheets) {
-        int f;
-        for (f=0;f<FRAMES;f++) {
-            int left=230+22*f;
-            box(left,30,20,20,shown==f ? 8 : 2);
-            for (j=0;j<16;j++) for (i=0;i<16;i++) {
-                int c=current.sheet.frame[f].pixel[j*16+i];
-                box(left+2+i,32+j,1,1,c ? c : 16+(i+j)%2);
-            }
-        }
-    } else box(268,30,20,20,12);
+    int bottom=ui.palette-(big ? 12 : 5), top=ui.bar+ui.font/2+2;
+    char info[80];
+    box(0,0,ui.w,ui.h,DESK);
+    box(0,0,ui.w,ui.bar,BAR);
+    label(ui.w-(big ? 112 : 24),pad,big ? "DOSDev Paint" : "DP",INK);
+    outline(4,top,ui.w-8,bottom-top,TEXT);
+    outline(6,top+2,ui.w-12,bottom-top-4,TEXT);
+    box(a-6,top,1,bottom-top,TEXT);
+    snprintf(info,sizeof info," %s%s ",sheets ? "SHEET.ANI" : "HERO.SPR",changed() ? "*" : "");
+    box(16,top-ui.font/2,strlen(info)*8,ui.font,DESK);
+    label(16,top-ui.font/2,info,TEXT);
+    snprintf(info,sizeof info," X%02d Y%02d  Ink %02d ",x,y,ink);
+    box(a+6,top-ui.font/2,strlen(info)*8,ui.font,DESK);
+    label(a+6,top-ui.font/2,info,ACCENT);
     for (j=0;j<16;j++) for (i=0;i<16;i++) {
-        int c = image->pixel[j*16+i];
-        int a=10+i*cell, b=18+j*cell;
-        if (!c) c = (i+j)%2 ? 16 : 17;
-        box(a,b,cell-grid,cell-grid,c);
-        if (!sheets) box(270+i,32+j,1,1,c);
+        int c=image->pixel[j*16+i], l=ui.cx+i*ui.cell, t=ui.cy+j*ui.cell;
+        box(l,t,ui.cell-grid,ui.cell-grid,c ? c : CHECK1+(i+j)%2);
         if (!playing && x==i && y==j) {
-            int border = c==9 ? 1 : 9;
-            box(a,b,cell,1,border); box(a,b+cell-1,cell,1,border);
-            box(a,b,1,cell,border); box(a+cell-1,b,1,cell,border);
+            outline(l,t,ui.cell,ui.cell,0);
+            outline(l+1,t+1,ui.cell-2,ui.cell-2,9);
         }
     }
-    gfx_text(166,20,"16 x 16",10);
-    gfx_text(236,20,sheets ? "B/N Frame" : "Actual",10);
-    sprintf(info,"X%02d Y%02d",x,y);
-    gfx_text(166,34,info,9);
-    sprintf(info,"Ink %02d",ink);
-    gfx_text(166,46,info,9);
-    box(218,45,10,10,ink);
-    gfx_text(166,64,"Space Draw  X Erase",9);
-    gfx_text(166,77,"F Fill      P Pick",9);
-    gfx_text(166,90,"U Undo      R Redo",9);
-    gfx_text(166,103,"G Grid      Z Zoom",9);
-    gfx_text(166,116,"H Flip X   V Flip Y",9);
-    gfx_text(166,129,"T Turn 90  Esc Exit",9);
-    gfx_text(166,141,"S Save     E Export",8);
-    gfx_text(166,154,"0 = transparent",10);
-    for (i=0;i<16;i++) {
-        int left=9+i*19;
-        box(left,167,18,14,i==ink ? 9 : 2);
-        box(left+2,169,14,10,i);
-        if (!i) gfx_text(left+5,170,"/",9);
+    for (i=0;i<(sheets ? FRAMES : 1);i++) {
+        int left=frame_left(ui,i,sheets), size=sheets ? ui.thumb : 16;
+        int f=sheets ? i : shown, z=size/16;
+        outline(left-2,ui.thumb_y-2,size+4,size+4,shown==f ? KEY : ACCENT);
+        for (j=0;j<256;j++) {
+            int c=current.sheet.frame[f].pixel[j];
+            box(left+j%16*z,ui.thumb_y+j/16*z,z,z,c ? c : CHECK1+(j%16+j/16)%2);
+        }
     }
-    box(0,186,320,14,2);
-    gfx_text(5,189,pending ? "Unsaved. Q discards, Esc cancels." : status,9);
+    if (sheets) snprintf(info,sizeof info,"%d/4  B N  D  A %s",shown+1,playing ? "Stop" : "Play");
+    else strcpy(info,"16 x 16");
+    centre(a,w,ui.thumb_y+(sheets ? ui.thumb : 16)+6,info,ACCENT);
+    if (big) {
+        box(a+6,ui.tools-15,w-12,1,ACCENT);
+        centre(a,w,ui.tools+7*ui.step+10,"0 Transparent   M Screen",ACCENT);
+    }
+    for (i=0;i<14;i++) {
+        int l=a+(i%2)*(w/2)+(big ? 16 : 2), t=ui.tools+i/2*ui.step;
+        char key[2]={(char)tools[i].key,0};
+        label(l,t,i==0 ? (big ? "Space" : "Sp") : key,KEY);
+        label(l+(big ? 48 : 22),t,tools[i].name,TEXT);
+    }
+    for (i=0;i<16;i++) {
+        int left=i*ui.w/16, cw=ui.w/16;
+        if (i==ink) outline(left,ui.palette,cw,ui.swatch,KEY);
+        box(left+2,ui.palette+2,cw-4,ui.swatch-4,i);
+        if (!i) centre(left,cw,ui.palette+(ui.swatch-ui.font)/2,"/",9);
+    }
+    box(0,ui.h-ui.bar,ui.w,ui.bar,pending ? DIALOG : BAR);
+    label(4,ui.h-ui.bar+pad,pending ? "Unsaved. Q discards, Esc cancels." :
+          status ? status : big ? "Space Draw   X Erase   E Export" :
+          "F1 Help   F10 Menu   M Size   Esc Exit",INK);
+    if (big && !pending) label(ui.w-272,ui.h-ui.bar+pad,"F1 Help   F10 Menu   Alt-X Exit",INK);
+    overlay();
     if (pointer) {
-        for (i=0;i<7 && my+i<200;i++)
-            for (j=0;j<=i/2 && mx+j<320;j++)
-                box(mx+j,my+i,1,1,j==0 || j==i/2 ? 1 : 9);
+        for (i=0;i<7*(big+1);i++) for (j=0;j<=i/2;j++)
+            box(mx+j,my+i,1,1,j==0 || j==i/2 ? 0 : 9);
     }
     gfx_show();
 }
 
-static void poll_mouse(void)
+static int click(int px,int py,int down,int first)
 {
-    __dpmi_regs r;
-    int prev=buttons;
-    if (!mouse) return;
-    memset(&r,0,sizeof r);
-    r.x.ax=3;
-    __dpmi_int(0x33,&r);
-    if (mx!=r.x.cx/2 || my!=r.x.dx) pointer=1;
-    mx=r.x.cx/2; my=r.x.dx; buttons=r.x.bx&3;
-    if (!buttons || buttons!=prev) dragging=0;
-    if (pending || playing || !buttons) return;
-    if (sheets && !prev && mx>=230 && mx<318 && my>=30 && my<50)
-        current.index=(mx-230)/22;
-    if (mx>=9 && mx<313 && my>=167 && my<181) ink=(mx-9)/19;
-    if (mx>=10 && mx<10+16*cell && my>=18 && my<18+16*cell) {
-        int colour=buttons&2 ? 0 : ink;
-        x=(mx-10)/cell; y=(my-18)/cell;
+    static int stroke;
+    int i, w=ui.w-10-ui.side;
+    /* A click on a menu or swatch must never start a brush stroke. */
+    if (first) stroke=0;
+    else if (!stroke) return 0;
+    if (pending) return 0;
+    if (help) { if (first) help=0; return 0; }
+    if (playing) return first ? 'A' : 0;
+    if (py<ui.bar && first) {
+        for (i=0;i<5;i++)
+            if ((sheets || i!=3) && px>=menu_x(i) && px<menu_x(i)+8*(int)strlen(menus[i])+8) {
+                menu=menu==i ? -1 : i;
+                choice=0;
+                return 0;
+            }
+        menu=-1;
+        return 0;
+    }
+    if (menu>=0) {
+        int k=0;
+        if (!first) return 0;
+        if (px>=menu_left() && px<menu_left()+152 && py>=ui.bar+4) {
+            i=(py-ui.bar-4)/ui.bar;
+            if (i<menu_count()) k=actions[menu][i].key;
+        }
+        menu=-1;
+        return k;
+    }
+    if (sheets && first && py>=ui.thumb_y && py<ui.thumb_y+ui.thumb)
+        for (i=0;i<FRAMES;i++) {
+            int l=frame_left(ui,i,1);
+            if (px>=l && px<l+ui.thumb) current.index=i;
+        }
+    if (first && px>=ui.side && px<ui.side+w && py>=ui.tools && py<ui.tools+7*ui.step)
+        return tools[2*((py-ui.tools)/ui.step)+(px>=ui.side+w/2)].key;
+    if (first && py>=ui.palette && py<ui.palette+ui.swatch) ink=px/(ui.w/16);
+    if (px>=ui.cx && px<ui.cx+16*ui.cell && py>=ui.cy && py<ui.cy+16*ui.cell) {
+        int colour=down&2 ? 0 : ink;
+        stroke=1;
+        x=(px-ui.cx)/ui.cell; y=(py-ui.cy)/ui.cell;
         if (art.pixel[y*16+x]!=colour) {
             paint(colour,0);
             dragging=1;
         }
     }
+    return 0;
+}
+
+static int poll_mouse(void)
+{
+    __dpmi_regs r={0};
+    int prev=buttons, px,py;
+    if (!mouse) return 0;
+    r.x.ax=3;
+    __dpmi_int(0x33,&r);
+    px=r.x.cx/(big ? 1 : 2);
+    py=r.x.dx;
+    if (px>=ui.w) px=ui.w-1;
+    if (py>=ui.h) py=ui.h-1;
+    if (mx!=px || my!=py) pointer=1;
+    mx=px; my=py; buttons=r.x.bx&3;
+    if (!buttons || buttons!=prev) dragging=0;
+    return buttons ? click(mx,my,buttons,!prev) : 0;
 }
 
 static int command(int k)
@@ -179,6 +370,24 @@ static int command(int k)
     if (pending) {
         pending=0;
         return k=='Q';
+    }
+    if (help) { help=0; return 0; }
+    if (menu>=0) {
+        if (k=='F' || k=='E' || k=='V' || k=='H' || (sheets && k=='R')) {
+            menu=k=='F' ? 0 : k=='E' ? 1 : k=='V' ? 2 : k=='R' ? 3 : 4;
+            choice=0;
+        } else if (k==GFX_ESC || k==GFX_F10) menu=-1;
+        else if (k==GFX_LEFT || k==GFX_RIGHT) {
+            do menu=(menu+(k==GFX_LEFT ? 4 : 1))%5; while (!sheets && menu==3);
+            choice=0;
+        } else if (k==GFX_DOWN || k==GFX_UP)
+            choice=(choice+(k==GFX_DOWN ? 1 : menu_count()-1))%menu_count();
+        else if (k==GFX_ENTER) {
+            k=actions[menu][choice].key;
+            menu=-1;
+            return command(k);
+        }
+        return 0;
     }
     if (playing) {
         if (k==GFX_ESC || k=='A') {
@@ -211,7 +420,15 @@ static int command(int k)
         }
     }
     switch (k) {
-    case GFX_ESC:
+    case GFX_F10: menu=choice=0; break;
+    case GFX_F1: help=1; break;
+    case 'M':
+        status="320x200 VGA. M requests VESA.";
+        if (!display(!big)) { exit_code=1; return 1; }
+        if (big) status="640x480 VESA. M switches to VGA.";
+        break;
+    case GFX_EXIT: case TO_DOS: case GFX_ESC:
+        exit_code=host && k!=TO_DOS ? 100 : 0;
         if (!changed()) return 1;
         pending=1; break;
     case GFX_LEFT: if (x>0) --x; break;
@@ -226,11 +443,11 @@ static int command(int k)
     case 'V': change_shape(FLIP_VERTICAL); break;
     case 'T': change_shape(ROTATE_RIGHT); break;
     case 'F': paint(ink,1); break;
-    case 'Z': cell=cell==9 ? 6 : 9; break;
+    case 'Z': zoom_out=!zoom_out; ui=layout(big,zoom_out); break;
     case 'G': grid=!grid; break;
     case 'U': if (nu) { push(redo,&nr); current=undo[--nu]; status="Undone. R redoes."; } break;
     case 'R': if (nr) { push(undo,&nu); current=redo[--nr]; status="Redone. U undoes."; } break;
-    case 'S': case 'E':
+    case GFX_F2: case 'S': case 'E':
         error=sheets ? save_sheet(&current.sheet) : save_art(&art);
         if (error) {status=error; break;}
         saved=current.sheet;
@@ -248,8 +465,9 @@ static int command(int k)
 int main(int argc,char **argv)
 {
     const char *error;
-    __dpmi_regs r;
-    int i, k, batch;
+    int k, batch;
+    const char *back=getenv("DOSDEV_BACK");
+    host=back && !strcmp(back,"1");
     sheets=argc>1 && !strcmp(argv[1],"/SHEET");
     batch=argc==2+sheets && !strcmp(argv[1+sheets],"/EXPORT");
     if (argc!=1+sheets && !batch) {
@@ -268,19 +486,17 @@ int main(int argc,char **argv)
     }
     if (sheets) status="B/N frame. D copies to next. A plays.";
     saved=current.sheet;
-    if (!gfx_open(320,200,8)) {puts(gfx_error());return 1;}
-    for (i=0;i<16;i++) gfx_palette(i,rgb[i][0],rgb[i][1],rgb[i][2]);
-    gfx_palette(16,54,61,88);
-    gfx_palette(17,70,78,105);
-    memset(&r,0,sizeof r);
-    __dpmi_int(0x33,&r);
-    mouse=r.x.ax==0xffff;
+    if (!display(large_screen(getenv("DOSDEV_SCREEN")))) {puts(gfx_error());return 1;}
+    panel();
     for (;;) {
-        poll_mouse();
-        k=gfx_pressed();
+        int ox=mx, oy=my, prev=buttons;
+        k=poll_mouse();
+        if (!k) k=gfx_pressed();
         if (k && command(k)) break;
-        panel();
+        if (k || playing || ox!=mx || oy!=my || prev!=buttons) panel();
+        else __dpmi_yield();
     }
     gfx_close();
-    return 0;
+    if (exit_code==1) puts(gfx_error());
+    return exit_code;
 }

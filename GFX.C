@@ -1,3 +1,4 @@
+/* Altered for DOSDev Paint: function keys and Alt-X. */
 /* GFX.C - the graphics layer GFX.H describes.
  * Part of DOSDev's graphics layer. zlib licence: see LICENSE.TXT in this
  * project. Free for any use: read it, change it, give it away or sell it.
@@ -121,6 +122,10 @@ static void keys_read(void)
             SDL_Keycode k = e.key.key;   /* read only from a key event */
             int key = k == SDLK_LEFT ? GFX_LEFT : k == SDLK_RIGHT ? GFX_RIGHT : k == SDLK_UP ? GFX_UP
                     : k == SDLK_DOWN ? GFX_DOWN : k >= 'a' && k <= 'z' ? (int)k - 32 : k < 128 ? (int)k : 0;
+            if (k==SDLK_F1) key=GFX_F1;
+            if (k==SDLK_F2) key=GFX_F2;
+            if (k==SDLK_F10) key=GFX_F10;
+            if (k=='x' && (e.key.mod & SDL_KMOD_ALT)) key=GFX_EXIT;
             key_event(key, e.type == SDL_EVENT_KEY_DOWN);
         }
     }
@@ -326,7 +331,7 @@ static volatile unsigned char scans[64];
 static volatile unsigned scans_in;   /* scan codes kept, ever */
 static unsigned scans_out;           /* ...and taken by keys_read */
 static _go32_dpmi_seginfo old_keyboard, new_keyboard;
-static int keyboard_on;
+static int keyboard_on, alt_down;
 
 /* The port is read by an IN instruction written here, not by inportb():
  * without optimisation (-O0, for debugging) inportb is a call into the C
@@ -350,6 +355,7 @@ static const char *keyboard_open(void)
                          (char *)keyboard_interrupt_end - (char *)keyboard_interrupt);
     _go32_dpmi_lock_data((void *)scans, sizeof scans);
     _go32_dpmi_lock_data((void *)&scans_in, sizeof scans_in);
+    alt_down = 0;
     scans_out = scans_in;
     _go32_dpmi_get_protected_mode_interrupt_vector(9, &old_keyboard);
     new_keyboard.pm_offset = (unsigned long)keyboard_interrupt;
@@ -445,6 +451,11 @@ static void keys_read(void)
         key = code == 0x48 ? GFX_UP : code == 0x50 ? GFX_DOWN : code == 0x4b ? GFX_LEFT
             : code == 0x4d ? GFX_RIGHT : extended && code != 0x1c ? 0
             : code < (int)sizeof keymap - 1 ? keymap[code] : 0;
+        if (code==0x38) alt_down=down;
+        if (code==0x3b) key=GFX_F1;
+        if (code==0x3c) key=GFX_F2;
+        if (code==0x44) key=GFX_F10;
+        if (key=='X' && (alt_down || (!down && held[GFX_EXIT]))) key=GFX_EXIT;
         key_event(key, down);
         extended = 0;
     }
@@ -482,6 +493,7 @@ int gfx_key(int key) { return key > 0 && key < GFX_KEYS && held[key]; }
 int gfx_pressed(void)
 {
     int key = 0;
+    if (head == tail) keys_read();
     if (head != tail) {
         key = queue[head];
         head = (head + 1) % 32;

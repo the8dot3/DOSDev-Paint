@@ -1,3 +1,4 @@
+/* Altered for DOSDev Paint: function keys and Alt-X. */
 /* GFX.H - a small graphics layer for DOS programs: a frame buffer you
  * draw into, a palette, the keys and the time. Nothing more: lines,
  * triangles and the rest are yours to write.
@@ -52,7 +53,11 @@ void gfx_show(void);
 #define GFX_RIGHT  257
 #define GFX_UP     258
 #define GFX_DOWN   259
-#define GFX_KEYS   260   /* one more than the highest key */
+#define GFX_F1     260
+#define GFX_F2     261
+#define GFX_F10    262
+#define GFX_EXIT   263
+#define GFX_KEYS   264   /* one more than the highest key */
 
 int  gfx_key(int key);                /* is this key held down? */
 int  gfx_pressed(void);               /* the next key pressed, or 0 */

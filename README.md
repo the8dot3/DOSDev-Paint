@@ -2,11 +2,19 @@
 
 DP edits 16 by 16 sprites in DOS. Use it for *Moving your first sprite* or make a four-frame animation for *Animating a firefly*. It works offline and needs no installed copy of DOSDev to run. Use a 386 or later with VGA and a DPMI host such as CWSDPMI.
 
+## Appearance
+
+DP uses the colours from DOSDev Settings > Appearance for menus, borders, keys and the checkerboard. Sprite inks and exported colours stay fixed. The default screen gives you 320x200 VGA. Any larger text screen requests 640x480 VESA true colour. DP falls back to VGA if needed. M changes size for this session and keeps your work and undo history.
+
+When launched from the Projects File menu, Esc or Alt-X returns to DOSDev. File > Exit to DOS stays at the prompt. From a DOS prompt, DP returns there as usual.
+
+Standalone DP defaults to Borland blue. DOSDev sends DOSDEV_PALETTE (16 six-digit RGB values joined together), DOSDEV_THEME (the name shown in Help), DOSDEV_SCREEN (the text size), and DOSDEV_BACK=1 for a direct launch (exit code 100 returns to DOSDev).
+
 ## Try it
 
 1. Build with `make` on Linux with DJGPP on PATH, or run `BUILD` in a DOSDev Workbench in this repository. For Linux checks use `make test` with GCC and Python 3.
 2. In DOSDev, open Learn, Game development, Moving your first sprite. Press F2 to create HERO. Enter in Projects runs the supplied kite. Space pauses it. Esc leaves.
-3. Put DP.EXE on your DOS path or copy it to the project folder. Run `DP` in the folder containing MAIN.C and HERO.SPR. A missing HERO.SPR starts a blank canvas.
+3. Select HERO in Projects and choose File > Paint HERO.SPR. From DOS, run `DP` in the folder containing MAIN.C and HERO.SPR. A missing HERO.SPR starts a blank canvas.
 4. Choose ink, draw, and press E. This saves the artwork, then regenerates HERO.H. Esc leaves. Run `BUILD` followed by `MAIN` in DOS, or use F2 then Enter in Projects.
 5. Reopen DP to make another change. To regenerate the header without opening the editor use `DP /EXPORT`. It returns 1 on error.
 
@@ -20,8 +28,10 @@ DP edits 16 by 16 sprites in DOS. Use it for *Moving your first sprite* or make 
 | T | Turn the sprite 90 degrees clockwise |
 | U, R | Undo and redo, up to 32 changes |
 | G, Z | Toggle grid and switch between two zoom levels |
-| S, E | Save artwork, or save and export |
-| Esc | Exit. If changed, Q discards changes and Esc cancels. |
+| M | Switch between compact VGA and large VESA graphics. |
+| F1, F10 | Show keys and current theme, or open menus. Use arrows and Enter or click a command. |
+| S or F2, E | Save artwork, or save and export |
+| Esc or Alt-X | Exit. If changed, Q discards changes and Esc cancels. |
 
 Each flip or turn acts on the whole canvas, including transparent pixels. The cursor stays in place. A changed picture takes one undo step. A symmetric picture that looks identical keeps its redo history.
 
@@ -36,7 +46,9 @@ Create FIREFLY from Learn > Game development > Animating a firefly. Run `DP /SHE
 | B, N or click a thumbnail | Select the previous, next or indicated frame |
 | D | Replace the next frame with a copy and select it. Frame four wraps to one. |
 | A | Preview from the selected frame at 150 ms per pose. A or Esc stops. |
-| S, E | Save SHEET.ANI, or save and generate SHEET.H |
+| M | Switch between compact VGA and large VESA graphics. |
+| F1, F10 | Show keys and current theme, or open menus. Use arrows and Enter or click a command. |
+| S or F2, E | Save SHEET.ANI, or save and generate SHEET.H |
 
 U and R restore edits across the whole sheet. Frame selection and preview leave history intact. Stop playback to edit. After E, rebuild FIREFLY. Space pauses the program and N advances a frame. Use `DP /SHEET /EXPORT` to regenerate the header without opening the editor.
 
