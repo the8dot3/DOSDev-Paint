@@ -10,4 +10,9 @@ extern const unsigned char rgb[16][3];
 const char *load_art(Sprite *s);
 const char *save_art(const Sprite *s);
 const char *export_art(const Sprite *s);
+#define FRAMES 4
+typedef struct { Sprite frame[FRAMES]; } Sheet;
+const char *load_sheet(Sheet *s);
+const char *save_sheet(const Sheet *s);
+const char *export_sheet(const Sheet *s);
 #endif

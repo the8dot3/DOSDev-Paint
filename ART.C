@@ -46,7 +46,7 @@ static unsigned checksum(const unsigned char *p, int n)
     return a + 256 * b;
 }
 
-#define CAP 4096
+#define CAP 8192
 /* -1 means missing, -2 means unreadable or larger than the format allows. */
 static int read_all(const char *path, unsigned char *data)
 {
@@ -106,45 +106,107 @@ static const char *replace(const char *path, const char *tmp, const char *bak,
     return NULL;
 }
 
+static void encode(unsigned char *data, const Sprite *s)
+{
+    unsigned sum;
+    memcpy(data,"DPSP\001\020\020\000",8);
+    memcpy(data+8,s->pixel,256);
+    sum=checksum(data,264);
+    data[264]=sum & 255;
+    data[265]=sum >> 8;
+}
+
 const char *save_art(const Sprite *s)
 {
-    unsigned char old[CAP], data[266] = "DPSP\001\020\020\000";
+    unsigned char old[CAP], data[266];
     Sprite previous;
-    unsigned sum;
     int n = read_all("HERO.SPR",old);
     if (n != -1 && !decode(old,n,&previous)) return "Unknown HERO.SPR kept";
-    memcpy(data + 8,s->pixel,256);
-    sum = checksum(data,264);
-    data[264] = sum & 255;
-    data[265] = sum >> 8;
+    encode(data,s);
     if (!decode(data,266,&previous)) return "Bad colour index";
     return replace("HERO.SPR","HERO.STM","HERO.SBK",data,266,n != -1);
 }
 
-static const char mark[] = "/* DOSDev Paint: HERO.SPR */\r\n";
+static const char *header(const Sprite *frames, int count)
+{
+    int many=count>1;
+    const char *path=many ? "SHEET.H" : "HERO.H";
+    const char *guard=many ? "SHEET_H" : "HERO_H";
+    const char *mark=many ? "/* DOSDev Paint: SHEET.ANI */\r\n" :
+                            "/* DOSDev Paint: HERO.SPR */\r\n";
+    /* Fixed four-frame maximum, under 5 KiB. Keep DOS stack use small. */
+    static unsigned char old[CAP];
+    static char text[CAP];
+    char tail[32];
+    int i, f, len, n=read_all(path,old);
+    if (n != -1) {
+        if (n < (int)strlen(mark)+12 || memcmp(old,mark,strlen(mark)))
+            return many ? "Unknown SHEET.H kept" : "Unknown HERO.H kept";
+        sprintf(tail,"/* %04X */\r\n",checksum(old,n-12));
+        if (memcmp(old+n-12,tail,12))
+            return many ? "Edited SHEET.H kept" : "Edited HERO.H kept";
+    }
+    len=sprintf(text,"%s#ifndef %s\r\n#define %s\r\n"
+        "static const unsigned char %s_rgb[16][3] = {\r\n",
+        mark,guard,guard,many ? "sheet" : "hero");
+    for (i=0;i<16;i++)
+        len+=sprintf(text+len,"    {%3d,%3d,%3d},\r\n",rgb[i][0],rgb[i][1],rgb[i][2]);
+    len+=sprintf(text+len,"};\r\nstatic const unsigned char %s[16][16] = {\r\n",
+                 many ? "sheet[4]" : "hero");
+    for (f=0;f<count;f++) {
+        if (many) len+=sprintf(text+len,"  {\r\n");
+        for (i=0;i<256;i++) {
+            if (frames[f].pixel[i]>15) return "Bad colour index";
+            if (i%16==0) len+=sprintf(text+len,"    {");
+            len+=sprintf(text+len,"%2d%s",frames[f].pixel[i],i%16==15 ? "},\r\n" : ",");
+        }
+        if (many) len+=sprintf(text+len,"  },\r\n");
+    }
+    len+=sprintf(text+len,"};\r\n#endif\r\n");
+    len+=sprintf(text+len,"/* %04X */\r\n",checksum((unsigned char *)text,len));
+    return replace(path,many ? "SHEET.HTM" : "HERO.HTM",
+                   many ? "SHEET.HBK" : "HERO.HBK",(unsigned char *)text,len,n!=-1);
+}
+
 const char *export_art(const Sprite *s)
 {
-    unsigned char old[CAP];
-    char text[CAP], tail[32];
-    int i, len, n = read_all("HERO.H",old);
-    if (n != -1) {
-        if (n < (int)sizeof mark + 12 || memcmp(old,mark,sizeof mark-1))
-            return "Unknown HERO.H kept";
-        /* The final 12 bytes hold the checksum of all preceding bytes. */
-        sprintf(tail,"/* %04X */\r\n",checksum(old,n-12));
-        if (memcmp(old+n-12,tail,12)) return "Edited HERO.H kept";
-    }
-    len = sprintf(text,"%s#ifndef HERO_H\r\n#define HERO_H\r\n"
-        "static const unsigned char hero_rgb[16][3] = {\r\n",mark);
-    for (i=0;i<16;i++)
-        len += sprintf(text+len,"    {%3d,%3d,%3d},\r\n",rgb[i][0],rgb[i][1],rgb[i][2]);
-    len += sprintf(text+len,"};\r\nstatic const unsigned char hero[16][16] = {\r\n");
-    for (i=0;i<256;i++) {
-        if (s->pixel[i]>15) return "Bad colour index";
-        if (i%16==0) len += sprintf(text+len,"    {");
-        len += sprintf(text+len,"%2d%s",s->pixel[i],i%16==15 ? "},\r\n" : ",");
-    }
-    len += sprintf(text+len,"};\r\n#endif\r\n");
-    len += sprintf(text+len,"/* %04X */\r\n",checksum((unsigned char *)text,len));
-    return replace("HERO.H","HERO.HTM","HERO.HBK",(unsigned char *)text,len,n != -1);
+    return header(s,1);
+}
+
+/* A sheet is four complete DPSP records in playback order. */
+static int unpack(const unsigned char *data, int n, Sheet *s)
+{
+    int i;
+    if (n != FRAMES*266) return 0;
+    for (i=0;i<FRAMES;i++)
+        if (!decode(data+i*266,266,&s->frame[i])) return 0;
+    return 1;
+}
+
+const char *load_sheet(Sheet *s)
+{
+    unsigned char data[CAP];
+    Sheet check;
+    int n = read_all("SHEET.ANI",data);
+    if (n == -1) return "No SHEET.ANI";
+    if (!unpack(data,n,&check)) return "Cannot read SHEET.ANI";
+    *s=check;
+    return NULL;
+}
+
+const char *save_sheet(const Sheet *s)
+{
+    unsigned char old[CAP], data[FRAMES*266];
+    Sheet check;
+    int i, n=read_all("SHEET.ANI",old);
+    if (n!=-1 && !unpack(old,n,&check)) return "Unknown SHEET.ANI kept";
+    for (i=0;i<FRAMES;i++)
+        encode(data+i*266,&s->frame[i]);
+    if (!unpack(data,sizeof data,&check)) return "Bad colour index";
+    return replace("SHEET.ANI","SHEET.STM","SHEET.SBK",data,sizeof data,n!=-1);
+}
+
+const char *export_sheet(const Sheet *s)
+{
+    return header(s->frame,FRAMES);
 }

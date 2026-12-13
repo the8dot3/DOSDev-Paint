@@ -1,4 +1,4 @@
-/* DOSDev Paint - one project, one sprite. All measurements here are in
+/* DOSDev Paint - single sprite or four frames. All measurements here are in
  * screen pixels except x and y, which address the sixteen by sixteen art. */
 #include <stdio.h>
 #include <string.h>
@@ -7,18 +7,28 @@
 #include "ART.H"
 
 #define HISTORY 32
-static Sprite art, saved, undo[HISTORY], redo[HISTORY];
+typedef struct { Sheet sheet; int index; } State;
+static State current, undo[HISTORY], redo[HISTORY];
+static Sheet saved;
+static int sheets, playing;
+static unsigned long started;
+#define art (current.sheet.frame[current.index])
+
+static int changed(void)
+{
+    return memcmp(&current.sheet,&saved,sizeof saved)!=0;
+}
 static int nu, nr, x, y, ink = 9, grid = 1, cell = 9, pending;
 static int mouse, mx, my, buttons, pointer, dragging;
 static const char *status = "Arrows move. Space paints. C colours.";
 
-static void push(Sprite *stack, int *n)
+static void push(State *stack, int *n)
 {
     if (*n == HISTORY) {
-        memmove(stack,stack+1,(HISTORY-1)*sizeof art);
+        memmove(stack,stack+1,(HISTORY-1)*sizeof *stack);
         --*n;
     }
-    stack[(*n)++] = art;
+    stack[(*n)++] = current;
 }
 
 static void paint(int colour, int fill)
@@ -70,31 +80,49 @@ static void panel(void)
 {
     int i, j;
     char info[40];
+    int shown=playing ? (int)((current.index+(gfx_ms()-started)/150)%FRAMES) : current.index;
+    const Sprite *image=&current.sheet.frame[shown];
     memset(gfx_pixels8,1,64000);
     box(0,0,320,13,12);
-    gfx_text(6,2,"DP  DOSDev Paint",9);
-    gfx_text(239,2,memcmp(&art,&saved,sizeof art) ? "HERO.SPR*" : "HERO.SPR",9);
+    if (sheets) {
+        sprintf(info,"DP  %d/4  %s",shown+1,playing ? "A Stop" : "A Play  D Copy");
+        gfx_text(6,2,info,9);
+        gfx_text(232,2,changed() ? "SHEET.ANI*" : "SHEET.ANI",9);
+    } else {
+        gfx_text(6,2,"DP  DOSDev Paint",9);
+        gfx_text(239,2,changed() ? "HERO.SPR*" : "HERO.SPR",9);
+    }
     box(9,17,146,146,2);
-    box(268,30,20,20,12);
+    if (sheets) {
+        int f;
+        for (f=0;f<FRAMES;f++) {
+            int left=230+22*f;
+            box(left,30,20,20,shown==f ? 8 : 2);
+            for (j=0;j<16;j++) for (i=0;i<16;i++) {
+                int c=current.sheet.frame[f].pixel[j*16+i];
+                box(left+2+i,32+j,1,1,c ? c : 16+(i+j)%2);
+            }
+        }
+    } else box(268,30,20,20,12);
     for (j=0;j<16;j++) for (i=0;i<16;i++) {
-        int c = art.pixel[j*16+i];
+        int c = image->pixel[j*16+i];
         int a=10+i*cell, b=18+j*cell;
         if (!c) c = (i+j)%2 ? 16 : 17;
         box(a,b,cell-grid,cell-grid,c);
-        box(270+i,32+j,1,1,c);
-        if (x==i && y==j) {
+        if (!sheets) box(270+i,32+j,1,1,c);
+        if (!playing && x==i && y==j) {
             int border = c==9 ? 1 : 9;
             box(a,b,cell,1,border); box(a,b+cell-1,cell,1,border);
             box(a,b,1,cell,border); box(a+cell-1,b,1,cell,border);
         }
     }
     gfx_text(166,20,"16 x 16",10);
-    gfx_text(254,20,"Actual",10);
+    gfx_text(236,20,sheets ? "B/N Frame" : "Actual",10);
     sprintf(info,"X%02d Y%02d",x,y);
     gfx_text(166,34,info,9);
     sprintf(info,"Ink %02d",ink);
     gfx_text(166,46,info,9);
-    box(224,45,11,10,ink);
+    box(218,45,10,10,ink);
     gfx_text(166,64,"Space Draw  X Erase",9);
     gfx_text(166,77,"F Fill      P Pick",9);
     gfx_text(166,90,"U Undo      R Redo",9);
@@ -130,7 +158,9 @@ static void poll_mouse(void)
     if (mx!=r.x.cx/2 || my!=r.x.dx) pointer=1;
     mx=r.x.cx/2; my=r.x.dx; buttons=r.x.bx&3;
     if (!buttons || buttons!=prev) dragging=0;
-    if (pending || !buttons) return;
+    if (pending || playing || !buttons) return;
+    if (sheets && !prev && mx>=230 && mx<318 && my>=30 && my<50)
+        current.index=(mx-230)/22;
     if (mx>=9 && mx<313 && my>=167 && my<181) ink=(mx-9)/19;
     if (mx>=10 && mx<10+16*cell && my>=18 && my<18+16*cell) {
         int colour=buttons&2 ? 0 : ink;
@@ -150,9 +180,39 @@ static int command(int k)
         pending=0;
         return k=='Q';
     }
+    if (playing) {
+        if (k==GFX_ESC || k=='A') {
+            playing=0;
+            status="B/N frame. D copies to next. A plays.";
+        }
+        return 0;
+    }
+    if (sheets) {
+        int next=(current.index+1)%FRAMES;
+        if (k=='A') {
+            started=gfx_ms();
+            playing=1;
+            status="Preview only. A or Esc stops.";
+            return 0;
+        }
+        if (k=='B' || k=='N') {
+            current.index=k=='N' ? next : (current.index+FRAMES-1)%FRAMES;
+            return 0;
+        }
+        if (k=='D') {
+            if (memcmp(&art,&current.sheet.frame[next],sizeof art)) {
+                push(undo,&nu);
+                nr=0;
+                current.sheet.frame[next]=art;
+                status="Copied to next frame. U undoes.";
+            } else status="Same pose. History unchanged.";
+            current.index=next;
+            return 0;
+        }
+    }
     switch (k) {
     case GFX_ESC:
-        if (!memcmp(&art,&saved,sizeof art)) return 1;
+        if (!changed()) return 1;
         pending=1; break;
     case GFX_LEFT: if (x>0) --x; break;
     case GFX_RIGHT: if (x<15) ++x; break;
@@ -168,15 +228,15 @@ static int command(int k)
     case 'F': paint(ink,1); break;
     case 'Z': cell=cell==9 ? 6 : 9; break;
     case 'G': grid=!grid; break;
-    case 'U': if (nu) { push(redo,&nr); art=undo[--nu]; status="Undone. R redoes."; } break;
-    case 'R': if (nr) { push(undo,&nu); art=redo[--nr]; status="Redone. U undoes."; } break;
+    case 'U': if (nu) { push(redo,&nr); current=undo[--nu]; status="Undone. R redoes."; } break;
+    case 'R': if (nr) { push(undo,&nu); current=redo[--nr]; status="Redone. U undoes."; } break;
     case 'S': case 'E':
-        error=save_art(&art);
+        error=sheets ? save_sheet(&current.sheet) : save_art(&art);
         if (error) {status=error; break;}
-        saved=art;
-        status="Saved HERO.SPR. E exports HERO.H.";
+        saved=current.sheet;
+        status=sheets ? "Saved SHEET.ANI. E exports SHEET.H." : "Saved HERO.SPR. E exports HERO.H.";
         if (k=='E') {
-            error=export_art(&art);
+            error=sheets ? export_sheet(&current.sheet) : export_art(&art);
             status=error ? error : "Saved and exported. Build to see it.";
         }
         break;
@@ -187,17 +247,27 @@ static int command(int k)
 
 int main(int argc,char **argv)
 {
-    const char *error=load_art(&art);
+    const char *error;
     __dpmi_regs r;
-    int i, k;
-    if (error && strcmp(error,"No HERO.SPR")) {puts(error); return 1;}
-    if (argc==2 && !strcmp(argv[1],"/EXPORT")) {
-        if (!error) error=export_art(&art);
+    int i, k, batch;
+    sheets=argc>1 && !strcmp(argv[1],"/SHEET");
+    batch=argc==2+sheets && !strcmp(argv[1+sheets],"/EXPORT");
+    if (argc!=1+sheets && !batch) {
+        puts("Run DP [/SHEET] [/EXPORT] in the project folder.");
+        return 1;
+    }
+    error=sheets ? load_sheet(&current.sheet) : load_art(&art);
+    if (batch) {
+        if (!error) error=sheets ? export_sheet(&current.sheet) : export_art(&art);
         if (error) puts(error);
         return error!=NULL;
     }
-    if (argc!=1) {puts("Run DP or DP /EXPORT in the project folder.");return 1;}
-    saved=art;
+    if (error && strcmp(error,sheets ? "No SHEET.ANI" : "No HERO.SPR")) {
+        puts(error);
+        return 1;
+    }
+    if (sheets) status="B/N frame. D copies to next. A plays.";
+    saved=current.sheet;
     if (!gfx_open(320,200,8)) {puts(gfx_error());return 1;}
     for (i=0;i<16;i++) gfx_palette(i,rgb[i][0],rgb[i][1],rgb[i][2]);
     gfx_palette(16,54,61,88);

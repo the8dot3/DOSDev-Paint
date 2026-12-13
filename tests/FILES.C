@@ -26,7 +26,18 @@ int main(int argc, char **argv)
 {
     Sprite s = {{0}}, t;
     int i;
+    Sheet a,b;
     check_transforms();
+    if (argc>1 && !strcmp(argv[1],"sheet")) {
+        return load_sheet(&a)!=NULL || export_sheet(&a)!=NULL;
+    }
+    for (i=0;i<FRAMES*256;i++)
+        a.frame[i/256].pixel[i%256]=(i+i/256)%16;
+    assert(!save_sheet(&a) && !load_sheet(&b));
+    assert(!memcmp(&a,&b,sizeof a));
+    assert(!save_sheet(&a) && !export_sheet(&a) && !export_sheet(&a));
+    a.frame[3].pixel[255]=16;
+    assert(save_sheet(&a) && export_sheet(&a));
     if (argc > 1 && !strcmp(argv[1],"export")) {
         if (load_art(&s)) return 1;
         if (export_art(&s)) return 1;

@@ -1,6 +1,6 @@
 # DOSDev Paint
 
-DP is an experimental DOS sprite editor for the *Moving your first sprite* lesson. It edits a single 16 by 16 sprite in the current folder. It works offline and needs no installed copy of DOSDev to run. Use a 386 or later with VGA and a DPMI host such as CWSDPMI.
+DP edits 16 by 16 sprites in DOS. Use it for *Moving your first sprite* or make a four-frame animation for *Animating a firefly*. It works offline and needs no installed copy of DOSDev to run. Use a 386 or later with VGA and a DPMI host such as CWSDPMI.
 
 ## Try it
 
@@ -27,11 +27,28 @@ Each flip or turn acts on the whole canvas, including transparent pixels. The cu
 
 The checkerboard represents transparency. The small preview shows the native size. The asterisk indicates unsaved artwork. Saving with S alone leaves the game unchanged until the next export.
 
+## Four-frame sheets
+
+Create FIREFLY from Learn > Game development > Animating a firefly. Run `DP /SHEET` in its DOS project folder. A missing SHEET.ANI starts four clear frames. This mode leaves HERO.SPR and HERO.H alone. Plain `DP` still opens the single sprite.
+
+| Control | Effect |
+| --- | --- |
+| B, N or click a thumbnail | Select the previous, next or indicated frame |
+| D | Replace the next frame with a copy and select it. Frame four wraps to one. |
+| A | Preview from the selected frame at 150 ms per pose. A or Esc stops. |
+| S, E | Save SHEET.ANI, or save and generate SHEET.H |
+
+U and R restore edits across the whole sheet. Frame selection and preview leave history intact. Stop playback to edit. After E, rebuild FIREFLY. Space pauses the program and N advances a frame. Use `DP /SHEET /EXPORT` to regenerate the header without opening the editor.
+
+SHEET.ANI consists of four consecutive 266-byte version 1 sprite records, each with its own checksum. The reader requires exactly 1064 bytes. In DX hex view their start offsets are 0000, 010A, 0214 and 031E. A sheet can also hold four independent sprites. Include SHEET.H and use `sheet[pose][row][column]` with pose 0 through 3 and `sheet_rgb` for the palette. Ink zero remains transparent. Playback speed belongs to the program.
+
 ## Files and recovery
 
 Keep HERO.SPR with your project and keep handwritten code in MAIN.C. DP checks the signature and checksum of existing files before replacement. If HERO.H was edited, move it aside and export again. Use one editor at a time. Two simultaneous copies of DP cannot reconcile competing edits.
 
 Writes go to HERO.STM (art) or HERO.HTM (header), are read back, then replace the old file via HERO.SBK or HERO.HBK. A pre-existing temporary or backup file blocks the operation. After an interrupted save, copy all candidates to a separate directory before recovery. If HERO.SPR is missing, restore the previous HERO.SBK as HERO.SPR and reopen it. The header can be generated again. Failure to export does not roll back a successful artwork save.
+
+The sheet follows the same checks and recovery steps using SHEET.STM, SHEET.SBK, SHEET.HTM and SHEET.HBK. Keep SHEET.ANI as the editable original. A damaged frame blocks opening or replacing the sheet.
 
 ## Integration notes
 
