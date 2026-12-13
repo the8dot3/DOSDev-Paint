@@ -6,7 +6,7 @@ from pathlib import Path
 import tarfile
 
 sources = (
-    "MAIN.C", "ART.C", "ART.H", "GFX.C", "GFX.H", "LICENSE.TXT",
+    "MAIN.C", "ART.C", "ART.H", "GFX.C", "GFX.H", "LICENSE.TXT", "LICENSE",
     "BUILD.BAT", "Makefile", "project.ini", "README.md", "module.ini",
     "package.py", "tests/check.py", "tests/FILES.C",
 )
@@ -19,6 +19,7 @@ def make_package():
     files = {
         "module.ini": Path("module.ini").read_bytes(),
         "drive-e/BIN/DP.EXE": exe,
+        "docs/DP/LICENSE": Path("LICENSE").read_bytes(),
         "docs/DP/README.md": Path("README.md").read_bytes(),
     }
     for name in sources:

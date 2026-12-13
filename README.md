@@ -63,7 +63,13 @@ The first format is deliberately small. The 266 bytes of HERO.SPR are:
 
 Version 1 uses the fixed palette in ART.C. A different palette or size needs another format version. The C header contains hero_rgb and hero arrays and a final checksum comment. It has DOS line endings. The checksums detect accidental changes.
 
-MAIN.C owns drawing, input and history. ART.C handles files and export. GFX.C, GFX.H and LICENSE.TXT are unchanged from the DOSDev gfx-blank template at 689086a. LICENSE.TXT applies to the graphics layer. The prototype uses a local package and keeps existing file associations.
+MAIN.C owns drawing, input and history. ART.C handles files and export. GFX.C, GFX.H and LICENSE.TXT are unchanged from the DOSDev gfx-blank template at 689086a. LICENSE.TXT applies to the graphics layer. The DOSDev build uses the same package layout as a local installation.
+
+## License
+
+DOSDev Paint is free software. You can redistribute it and modify it under the GNU General Public License as published by the Free Software Foundation, either version 2 of the License or, at your option, any later version (GPL-2.0-or-later). It comes without warranty, including any implied warranty of merchantability or fitness for a particular purpose. See [LICENSE](LICENSE) for the full terms.
+
+GFX.C and GFX.H retain their original terms in LICENSE.TXT. Your artwork belongs to you. You may use the generated header data and declarations in your projects for any purpose.
 
 ## Installing your own build
 
