@@ -8,3 +8,7 @@ build/files: ART.C ART.H tests/FILES.C
 .PHONY: test
 test: build/files
 	python3 tests/check.py
+
+.PHONY: package
+package: DP.EXE test
+	python3 package.py

@@ -42,4 +42,10 @@ The first format is deliberately small. The 266 bytes of HERO.SPR are:
 
 Version 1 uses the fixed palette in ART.C. A different palette or size needs another format version. The C header contains hero_rgb and hero arrays and a final checksum comment. It has DOS line endings. The checksums detect accidental changes.
 
-MAIN.C owns drawing, input and history. ART.C handles files and export. GFX.C, GFX.H and LICENSE.TXT are unchanged from the DOSDev gfx-blank template at 689086a. LICENSE.TXT applies to the graphics layer. The prototype has no package, installer or automatic file association yet.
+MAIN.C owns drawing, input and history. ART.C handles files and export. GFX.C, GFX.H and LICENSE.TXT are unchanged from the DOSDev gfx-blank template at 689086a. LICENSE.TXT applies to the graphics layer. The prototype uses a local package and keeps existing file associations.
+
+## Installing your own build
+
+Run `make package` with the cross compiler, GCC and Python 3 available. It runs the file tests, then writes `build/dp.ddev` for personal use. In DOSDev, choose Modules > Add a package and select that file. Start a new DOS session. Type `DP` in the project folder or select HERO.SPR in an updated Shell and use File > Open with > Paint (DP). Enter still opens Inspect.
+
+In an updated Inspect, press F2 for the sprite fields. Each row shows sixteen inks. Dots are transparent. Select a row to find the corresponding bytes. The last two bytes hold the checksum. Paint can still be used with older versions of Shell and Inspect by typing DP at the DOS prompt.
