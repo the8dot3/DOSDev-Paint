@@ -28,6 +28,7 @@ static void paint(int colour, int fill)
     if (old == colour) return;
     if (!dragging) push(undo,&nu);
     nr = 0;
+    status="U undoes. E saves and exports.";
     art.pixel[pos] = colour;
     if (!fill) return;
     /* Mark on insertion. Each pixel can enter the queue only once. */
@@ -43,6 +44,21 @@ static void paint(int colour, int fill)
             }
         }
     }
+}
+
+static void change_shape(enum Transform action)
+{
+    Sprite next = transform(art, action);
+    if (!memcmp(&next,&art,sizeof art)) {
+        status="Same picture. History unchanged.";
+        return;
+    }
+    push(undo,&nu);
+    nr=0;
+    art=next;
+    status=action==ROTATE_RIGHT ? "Turned clockwise. U undoes." :
+           action==FLIP_HORIZONTAL ? "Flipped left to right. U undoes." :
+           "Flipped top to bottom. U undoes.";
 }
 
 static void box(int a,int b,int w,int h,int c)
@@ -83,9 +99,10 @@ static void panel(void)
     gfx_text(166,77,"F Fill      P Pick",9);
     gfx_text(166,90,"U Undo      R Redo",9);
     gfx_text(166,103,"G Grid      Z Zoom",9);
-    gfx_text(166,116,"S Save      E Export",8);
-    gfx_text(166,129,"Esc Exit",9);
-    gfx_text(166,150,"0 = transparent",10);
+    gfx_text(166,116,"H Flip X   V Flip Y",9);
+    gfx_text(166,129,"T Turn 90  Esc Exit",9);
+    gfx_text(166,141,"S Save     E Export",8);
+    gfx_text(166,154,"0 = transparent",10);
     for (i=0;i<16;i++) {
         int left=9+i*19;
         box(left,167,18,14,i==ink ? 9 : 2);
@@ -145,11 +162,14 @@ static int command(int k)
     case 'X': paint(0,0); break;
     case 'C': ink=(ink+1)%16; break;
     case 'P': ink=art.pixel[y*16+x]; break;
+    case 'H': change_shape(FLIP_HORIZONTAL); break;
+    case 'V': change_shape(FLIP_VERTICAL); break;
+    case 'T': change_shape(ROTATE_RIGHT); break;
     case 'F': paint(ink,1); break;
     case 'Z': cell=cell==9 ? 6 : 9; break;
     case 'G': grid=!grid; break;
-    case 'U': if (nu) { push(redo,&nr); art=undo[--nu]; } break;
-    case 'R': if (nr) { push(undo,&nu); art=redo[--nr]; } break;
+    case 'U': if (nu) { push(redo,&nr); art=undo[--nu]; status="Undone. R redoes."; } break;
+    case 'R': if (nr) { push(undo,&nu); art=redo[--nr]; status="Redone. U undoes."; } break;
     case 'S': case 'E':
         error=save_art(&art);
         if (error) {status=error; break;}

@@ -2,10 +2,31 @@
 #include <assert.h>
 #include <string.h>
 #include <stdio.h>
+static void check_transforms(void)
+{
+    Sprite a, b;
+    int i;
+    /* Give every position a distinct marker to test the permutation. */
+    for (i=0;i<256;i++) a.pixel[i]=i;
+    b=transform(a,FLIP_HORIZONTAL);
+    for (i=0;i<256;i++) assert(b.pixel[i]==(i^15));
+    b=transform(b,FLIP_HORIZONTAL);
+    assert(!memcmp(&a,&b,sizeof a));
+    b=transform(a,FLIP_VERTICAL);
+    for (i=0;i<256;i++) assert(b.pixel[i]==(i^240));
+    b=transform(b,FLIP_VERTICAL);
+    assert(!memcmp(&a,&b,sizeof a));
+    b=transform(a,ROTATE_RIGHT);
+    for (i=0;i<256;i++) assert(b.pixel[i]==(15-i%16)*16+i/16);
+    for (i=0;i<3;i++) b=transform(b,ROTATE_RIGHT);
+    assert(!memcmp(&a,&b,sizeof a));
+}
+
 int main(int argc, char **argv)
 {
     Sprite s = {{0}}, t;
     int i;
+    check_transforms();
     if (argc > 1 && !strcmp(argv[1],"export")) {
         if (load_art(&s)) return 1;
         if (export_art(&s)) return 1;

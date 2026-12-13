@@ -10,6 +10,25 @@
 #define O_BINARY 0
 #endif
 
+Sprite transform(Sprite art, enum Transform action)
+{
+    Sprite result;
+    int x, y;
+    for (y=0; y<SIDE; y++) {
+        for (x=0; x<SIDE; x++) {
+            int dx = x, dy = y;
+            if (action == FLIP_HORIZONTAL) dx = SIDE-1-x;
+            if (action == FLIP_VERTICAL) dy = SIDE-1-y;
+            if (action == ROTATE_RIGHT) {
+                dx = SIDE-1-y;
+                dy = x;
+            }
+            result.pixel[dy*SIDE+dx] = art.pixel[y*SIDE+x];
+        }
+    }
+    return result;
+}
+
 const unsigned char rgb[16][3] = {
     {0,0,0}, {24,24,46}, {53,48,90}, {96,76,138},
     {166,113,207}, {244,156,202}, {232,72,87}, {255,142,69},

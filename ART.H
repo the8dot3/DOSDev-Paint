@@ -3,6 +3,8 @@
 
 #define SIDE 16
 typedef struct { unsigned char pixel[SIDE * SIDE]; } Sprite;
+enum Transform { FLIP_HORIZONTAL, FLIP_VERTICAL, ROTATE_RIGHT };
+Sprite transform(Sprite art, enum Transform action);
 extern const unsigned char rgb[16][3];
 /* All files belong to the current project. Return NULL on success. */
 const char *load_art(Sprite *s);

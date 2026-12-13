@@ -16,10 +16,14 @@ DP is an experimental DOS sprite editor for the *Moving your first sprite* lesso
 | Left and right mouse buttons | Draw and erase on the grid |
 | C, digits 0 through 9, palette click | Cycle ink or choose a colour. Zero is transparent. |
 | F, P | Fill a connected region or pick the colour under the cursor |
+| H, V | Flip the sprite left to right or top to bottom |
+| T | Turn the sprite 90 degrees clockwise |
 | U, R | Undo and redo, up to 32 changes |
 | G, Z | Toggle grid and switch between two zoom levels |
 | S, E | Save artwork, or save and export |
 | Esc | Exit. If changed, Q discards changes and Esc cancels. |
+
+Each flip or turn acts on the whole canvas, including transparent pixels. The cursor stays in place. A changed picture takes one undo step. A symmetric picture that looks identical keeps its redo history.
 
 The checkerboard represents transparency. The small preview shows the native size. The asterisk indicates unsaved artwork. Saving with S alone leaves the game unchanged until the next export.
 
