@@ -1,4 +1,4 @@
-# DOSDev Paint 0.2.0
+# DOSDev Paint 0.2.1
 
 Paint (`DP`) is a pixel editor for DOS: sprites, tiles, pictures and
 small animations, in 16 or 256 colours, up to 640 x 480. It draws with

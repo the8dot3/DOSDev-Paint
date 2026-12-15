@@ -26,7 +26,7 @@
 #include "DOC.H"
 #include "FORMATS.H"
 
-#define PAINT_VERSION "0.2.0"
+#define PAINT_VERSION "0.2.1"
 
 /* ==== 1. what Paint remembers ================================================== */
 
@@ -59,7 +59,7 @@ static unsigned char *before;           /* the frame as it was when a shape was 
 
 static int playing;
 static unsigned long play_next;
-static char note[48];                   /* what the last command has to say, until the next key */
+static char note[80];                   /* what the last command has to say, until the next key */
 
 static int changed(void) { return undo_mark() != saved_mark; }
 /* The first Paint's two kinds of file have fixed rules. */
@@ -320,7 +320,7 @@ static void draw_strip(void)
 
 static void draw(void)
 {
-    char text[80], frames[16] = "";
+    char text[80], frames[32] = "";
     layout();
     settle();
     draw_view();
