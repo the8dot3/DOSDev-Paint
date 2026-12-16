@@ -8,6 +8,7 @@
 #include "TKGHOST.H"
 #include "DOC.H"
 #include "FORMATS.H"
+#include "DLTKG.H"
 
 int dp_main(int argc, char **argv);     /* Paint's main, renamed by the Makefile */
 
@@ -138,6 +139,38 @@ int main(void)
     check((f = fopen("CAT.H", "rb")) != NULL, "4: E made CAT.H");
     if (f) fclose(f);
     check(run(3, batch2) == 0, "4: DP CAT.DPP /EXPORT");
+
+    /* 5: the Learner, over Paint: the folder's lesson, a step on, and the place kept */
+    {
+        FILE *lf = fopen("LESSON.MD", "wb");
+        char line[80] = "";
+        fputs("# Sprites\n\n## Idea: One\n\nfirst\n\n## Build: Two\n\nsecond\n\n## Three\n\nthird\n", lf);
+        fclose(lf);
+        lf = fopen("project.ini", "wb");                /* this folder is the project: DL looks no higher */
+        fclose(lf);
+        tkg_host_reset();
+        key(TK_ALT | 'L', 1);
+        key(TK_RIGHT, 2);                               /* step 3 */
+        key(TK_LEFT, 1);                                /* back to 2 */
+        keys("c");                                      /* the list */
+        key(TK_ESC, 1);                                 /* back to the lesson */
+        key(TK_ALT | 'L', 1);                           /* closes */
+        key(TK_F10, 1);                                 /* Help > The Learner opens it again ... */
+        key(TK_LEFT, 1);
+        key(TK_DOWN, 1);
+        key(TK_ENTER, 1);
+        key(TK_ESC, 1);                                 /* ... and Esc closes */
+        key(TK_ALT | 'X', 1);
+        check(run(1, plain) == 0, "5: the Learner opened, was read and closed");
+        lf = fopen("LESSON.PLC", "rb");
+        if (lf) {
+            if (!fgets(line, sizeof line, lf))
+                line[0] = 0;
+            fclose(lf);
+        }
+        check(!strcmp(line, "LESSON.MD 1 2\n"), "5: the place is kept: step 2, having reached 3");
+        dl_tkg_done();
+    }
 
     printf("Paint: %d checks, %d failed\n", checks, failures);
     return failures != 0;

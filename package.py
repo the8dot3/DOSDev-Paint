@@ -8,6 +8,7 @@ import tarfile
 sources = (
     "MAIN.C", "DOC.C", "DOC.H", "FORMATS.C", "FORMATS.H", "ART.C", "ART.H",
     "TKG.C", "TKG.H", "TKGDOS.C", "TK.H", "TKLICENS.TXT", "LICENSE",
+    "DL.C", "DL.H", "DLTKG.C", "DLTKG.H", "DLLICENS.TXT",
     "BUILD.BAT", "Makefile", "project.ini", "README.md", "module.ini", "package.py",
     "tests/check.py", "tests/FILES.C", "tests/DOCTEST.C", "tests/UITEST.C",
     "tests/TKGHOST.C", "tests/TKGHOST.H",

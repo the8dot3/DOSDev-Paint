@@ -4,8 +4,8 @@
 #   make package  both, then build/dp.ddev, a package DOSDev can add
 # GCC takes a file ending in .C for C++, so -x c says these are C.
 CC  = i586-pc-msdosdjgpp-gcc
-SRC = MAIN.C DOC.C FORMATS.C ART.C TKG.C TKGDOS.C
-HDR = DOC.H FORMATS.H ART.H TKG.H TK.H
+SRC = MAIN.C DOC.C FORMATS.C ART.C DL.C DLTKG.C TKG.C TKGDOS.C
+HDR = DOC.H FORMATS.H ART.H DL.H DLTKG.H TKG.H TK.H
 
 DP.EXE: Makefile $(SRC) $(HDR)
 	$(CC) -Wall -Wextra -Wno-missing-field-initializers -O2 -o DP.exe -x c $(SRC) -x none -lm
@@ -26,7 +26,7 @@ build/doctest: DOC.C FORMATS.C ART.C DOC.H FORMATS.H ART.H tests/DOCTEST.C
 build/uitest: $(SRC) $(HDR) tests/UITEST.C tests/TKGHOST.C tests/TKGHOST.H
 	mkdir -p build
 	$(HOST) -Dmain=dp_main -c -o build/main.o -x c MAIN.C
-	$(HOST) -o $@ -x c DOC.C FORMATS.C ART.C TKG.C tests/TKGHOST.C tests/UITEST.C -x none build/main.o -lm
+	$(HOST) -o $@ -x c DOC.C FORMATS.C ART.C DL.C DLTKG.C TKG.C tests/TKGHOST.C tests/UITEST.C -x none build/main.o -lm
 
 .PHONY: test package
 test: build/files build/doctest build/uitest

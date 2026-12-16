@@ -25,8 +25,9 @@
 #include "TKG.H"
 #include "DOC.H"
 #include "FORMATS.H"
+#include "DLTKG.H"
 
-#define PAINT_VERSION "0.2.1"
+#define PAINT_VERSION "0.3.0"
 
 /* ==== 1. what Paint remembers ================================================== */
 
@@ -627,7 +628,7 @@ enum {
     CMD_TOOL, CMD_SOLID = CMD_TOOL + TOOLS,
     CMD_SIZE, CMD_COLOURS, CMD_EDIT_INK, CMD_SWAP, CMD_GRID, CMD_ZOOM_IN, CMD_ZOOM_OUT, CMD_FIT, CMD_SCREEN,
     CMD_NEXT, CMD_PREV, CMD_ADD, CMD_COPY_FRAME, CMD_DELETE, CMD_PLAY, CMD_SPEED, CMD_GHOST,
-    CMD_KEYS, CMD_ABOUT
+    CMD_KEYS, CMD_LEARNER, CMD_ABOUT
 };
 
 static int tick_tool(int cmd) { return cmd - CMD_TOOL == tool; }
@@ -701,6 +702,7 @@ static const TK_Item frame_items[] = {
 };
 static const TK_Item help_items[] = {
     { "~K~eys", "F1", TK_F1, CMD_KEYS, NULL, NULL },
+    { "The ~L~earner", "Alt+L", TK_ALT | 'L', CMD_LEARNER, NULL, NULL },
     { "~A~bout", "", 0, CMD_ABOUT, NULL, NULL },
     TK_MENU_END
 };
@@ -741,6 +743,7 @@ static const char *const key_lines[] = {
     "N, B        next frame, before",
     "Ins, D      new frame, copy frame",
     "A           play the frames",
+    "Alt+L       the Learner: lessons, manuals",
     "F2 or S     save",
     "E           save, export header",
     "F3          open",
@@ -1131,6 +1134,12 @@ static void command(int cmd)
         break;
     case CMD_KEYS:
         tkg_pick("Keys (Esc closes)", key_lines, (int)(sizeof key_lines / sizeof key_lines[0]), 0);
+        break;
+    case CMD_LEARNER:
+        /* The Learner (DL): the lesson of the project Paint was started
+         * in, its README and notes, and DOSDev's shelf. A picture's
+         * file is in the current folder, so that is the project's. */
+        dl_tkg_learner(".");
         break;
     case CMD_ABOUT:
         tkg_message("About", "DOSDev Paint " PAINT_VERSION "\n\nA pixel editor for DOS: sprites, pictures and\n"

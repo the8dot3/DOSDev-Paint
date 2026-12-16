@@ -1,4 +1,4 @@
-# DOSDev Paint 0.2.1
+# DOSDev Paint 0.3.0
 
 Paint (`DP`) is a pixel editor for DOS: sprites, tiles, pictures and
 small animations, in 16 or 256 colours, up to 640 x 480. It draws with
@@ -294,11 +294,22 @@ that name that it didn't make.
 | E | save, and write the C header |
 | F3 | open |
 | F1 | the keys |
+| Alt+L | the Learner |
 | F10 | the menus |
 | Esc | give up what is being done; otherwise leave Paint |
 | Alt+X | leave Paint |
 
 Leaving with changes not saved asks first: Save, Discard or Cancel.
+
+### The Learner
+
+Alt+L (Help > The Learner) opens the Learner over Paint: a place to
+read without leaving. It is the same Learner as in DE and DS. It shows
+the lesson of the project Paint was started in, a step at a time, or
+its list: the project's README and notes and, in DOSDev, every
+tutorial, guide and manual. Space reads on; Right and Left turn the
+step; C shows the list; Esc, or Alt+L again, closes it. The step you
+were on is kept, and it is the same place DE's Learner opens at.
 
 ## 10. The files of the first Paint
 
@@ -343,6 +354,7 @@ is written to be read.
 | `DOC.H`, `DOC.C` | 590 | The picture: frames, the palette, lines, boxes, ovals, fill, pieces, undo. No screen, no DOS: plain C |
 | `FORMATS.H`, `FORMATS.C` | 570 | Reading and writing `.DPP`, `.PCX`, `.BMP`, and the C header |
 | `ART.H`, `ART.C` | 230 | The first Paint's `HERO.SPR` and `SHEET.ANI`, unchanged |
+| `DL.H`, `DL.C`, `DLTKG.H`, `DLTKG.C` | 2,300 | DL, the DOSDev Learner, from its own repository, unchanged: reading documents, and its window in a TKG program. `DLLICENS.TXT` is its licence |
 | `MAIN.C` | 1400 | The screen, the tools, the menus, the keys |
 | `TKG.H`, `TKG.C`, `TKGDOS.C`, `TK.H` | | TKG, the DOSDev Toolkit for graphics screens: the menu bar, dialogs, mouse, themes. Copied unchanged from the Toolkit |
 
@@ -400,8 +412,11 @@ Tried in DOSBox-X, by eye: both screen sizes; the pen, an oval, a
 marked piece dragged; the menus; the colour dialog on a 256-colour
 picture; the lessons' kite (`HERO.SPR`) and firefly (`SHEET.ANI`)
 opened, changed, saved and exported; the frames played, with the ghost.
+The Learner (Alt+L) on the big screen: a lesson, a step with code, the
+list.
 
-Not tried: a real PC or video card; a mouse wheel; pictures near the
+Not tried: a real PC or video card; a mouse wheel; the Learner on the
+320 x 200 screen (the tests draw it on Linux); pictures near the
 largest size (they are tested on Linux, not for speed in DOS); PCX and
 BMP files made by other programs (Paint's own are read back in the
 tests, and the formats are followed as documented, but other programs
