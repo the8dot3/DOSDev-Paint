@@ -724,6 +724,9 @@ static void fence_words(const char *s, char *name, int size, int *change, int *o
  * In a change, the first character of each line says what to do with
  * it, and it is kept as the row's first character, with a space after:
  * "+ int dx;" reads the same in the document and on the screen. */
+/* The longest line of code laid out; what is past it is not shown. */
+#define CODE_MOST 400
+
 static int code_panel(DL_Doc *d, int k, int to, int width)
 {
     char name[64];
@@ -743,22 +746,23 @@ static int code_panel(DL_Doc *d, int k, int to, int width)
     for (k++; k < to && !is_fence(d->line[k]); k++) {
         const char *s = d->line[k];
         long n = (long)strlen(s), i = 0;
-        int st = DL_CODE, col = 0, more = 0;
+        int st = DL_CODE, lead = 0, len = 0, from = 0, hang, room;
+        unsigned char buf[CODE_MOST];
 
-        at = d->out.n;
         if (change) {
             int mark = s[0] == '+' || s[0] == '-' ? s[0] : ' ';
 
             st = mark == '+' ? DL_ADD : mark == '-' ? DL_DEL : DL_CODE;
-            str_put(&d->out, mark, st);
-            str_put(&d->out, ' ', st);
-            col = 2;
+            buf[len++] = (unsigned char)mark;
+            buf[len++] = ' ';
+            lead = 2;
             if (n > 0)
                 i = 1;
             if (i < n && s[i] == ' ')
                 i++;
         }
-        while (i < n) {
+        /* The line as it will show: DOS characters, tabs as spaces. */
+        while (i < n && len < CODE_MOST) {
             unsigned u;
             int ch, reps = 1;
 
@@ -766,19 +770,54 @@ static int code_panel(DL_Doc *d, int k, int to, int width)
             ch = to_dos(u);
             if (ch == '\t') {       /* a tab goes to the next fourth column */
                 ch = ' ';
-                reps = 4 - (col - (change ? 2 : 0)) % 4;
+                reps = 4 - (len - lead) % 4;
             }
-            while (reps-- > 0) {
-                if (d->out.n - at == width) {
-                    row_end(d, at, row, more);
-                    at = d->out.n;
-                    more = 1;
-                }
-                str_put(&d->out, ch, st);
-                col++;
-            }
+            while (reps-- > 0 && len < CODE_MOST)
+                buf[len++] = (unsigned char)ch;
         }
-        row_end(d, at, row, more);
+        /* A line too long for the panel is carried on, and where it is
+         * cut matters: code cut in the middle of a name reads as two
+         * names. So it is cut after the last space that fits (after
+         * the last comma or bracket if there is no space), and the
+         * rows that carry it on start four columns further in than
+         * the line itself does, so they can't be taken for lines of
+         * their own. Only a single word longer than a row is cut
+         * where the row ends. */
+        for (hang = lead; hang < len && buf[hang] == ' '; hang++)
+            ;
+        hang += 4;
+        if (hang > width / 2)
+            hang = lead;
+        room = width;
+        from = 0;
+        do {
+            int take = len - from, j;
+
+            at = d->out.n;
+            if (from > 0) {
+                for (j = 0; j < lead; j++)
+                    str_put(&d->out, ' ', st);
+                pad(d, hang - lead, st);
+            }
+            if (take > room) {
+                int cut = 0, least = from == 0 ? hang : 0;
+
+                for (j = room; j > least && !cut; j--)
+                    if (buf[from + j - 1] == ' ')
+                        cut = j;
+                for (j = room; j > least && !cut; j--)
+                    if (strchr(",(;", buf[from + j - 1]))
+                        cut = j;
+                take = cut ? cut : room;
+            }
+            for (j = 0; j < take; j++)
+                str_put(&d->out, buf[from + j], st);
+            row_end(d, at, row, from > 0);
+            from += take;
+            while (from < len && buf[from] == ' ')
+                from++;
+            room = width - hang;
+        } while (from < len);
     }
     blank_row(d);
     return k < to ? k + 1 : k;
@@ -1191,6 +1230,37 @@ int dl_layout(DL_Doc *d, int step, int width)
         if (s.bad)
             d->bad = 1;
         str_free(&s);
+    }
+    /* The opening step of a document with several steps ends with a
+     * list of them: a reader starting a lesson sees how long it is and
+     * what it will do, and the opening is no longer a line or two on
+     * an empty page. A step with a kind shows it before its title. */
+    if (step == 0 && !d->plain && d->steps >= 3 && !d->step[0].title[0]) {
+        int i, kinds = 0;
+        Str s;
+
+        for (i = 1; i < d->steps; i++)
+            kinds |= d->step[i].kind != DL_PLAIN;
+        blank_row(d);
+        memset(&s, 0, sizeof s);
+        sentence(&s, "What is in it", 13, DL_HEAD);
+        wrap(d, &s, width, "", 0, DL_HEAD);
+        str_free(&s);
+        blank_row(d);
+        for (i = 1; i < d->steps; i++) {
+            char lead[24];
+            const char *t = d->step[i].title;
+            int n = kinds ? sprintf(lead, "%2d %-5s  ", i + 1, kind_names[d->step[i].kind])
+                          : sprintf(lead, "%2d  ", i + 1);
+
+            memset(&s, 0, sizeof s);
+            for (; *t; t++)
+                str_put(&s, (unsigned char)*t, DL_TEXT);
+            wrap(d, &s, width, lead, n, DL_SOFT);
+            if (s.bad)
+                d->bad = 1;
+            str_free(&s);
+        }
     }
     /* No blank row at the end: the reader's frame is the end. */
     while (d->rows > 0 && d->row[d->rows - 1].len == 0)

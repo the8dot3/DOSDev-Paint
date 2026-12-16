@@ -27,7 +27,7 @@
 #include "FORMATS.H"
 #include "DLTKG.H"
 
-#define PAINT_VERSION "0.3.0"
+#define PAINT_VERSION "0.3.1"
 
 /* ==== 1. what Paint remembers ================================================== */
 

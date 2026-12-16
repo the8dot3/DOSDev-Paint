@@ -53,7 +53,7 @@ static unsigned colour(int style, int row)
         return style == DL_DEL ? tkg_colour(TKG_DIM) : tkg_colour(TKG_FIELD_TEXT);
     switch (style) {
     case DL_STRONG: case DL_HEAD: case DL_NOTE: return strong();
-    case DL_CODE: return tkg_blend(tkg_colour(TKG_BOX_TEXT), strong(), 4);
+    case DL_SOFT: case DL_CODE: return tkg_blend(tkg_colour(TKG_BOX_TEXT), strong(), 4);
     default: return tkg_colour(TKG_BOX_TEXT);
     }
 }
