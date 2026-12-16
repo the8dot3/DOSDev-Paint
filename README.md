@@ -416,7 +416,7 @@ The Learner (Alt+L) on the big screen: a lesson, a step with code, the
 list.
 
 Not tried: a real PC or video card; a mouse wheel; the Learner on the
-320 x 200 screen (the tests draw it on Linux); pictures near the
+320 x 200 screen; pictures near the
 largest size (they are tested on Linux, not for speed in DOS); PCX and
 BMP files made by other programs (Paint's own are read back in the
 tests, and the formats are followed as documented, but other programs
